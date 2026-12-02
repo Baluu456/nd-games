@@ -2945,7 +2945,7 @@ function startApp(){
 
   // FIREBASE LISTENERS
   var _skuMigrationDone=false;
-  db.ref('games').on('value',function(s){S.games=s.val()||{};
+  db.ref('games').on('value',function(s){S.games=s.val()||{};scheduleShopSync();
     var oldSteelbooks=Object.values(S.games).filter(function(g){return g.itemType==='steelbook';});
     if(oldSteelbooks.length){
       oldSteelbooks.forEach(function(g){db.ref('games/'+g.id).update({itemType:'disc',isSteelbook:true});});
@@ -10384,6 +10384,58 @@ async function applyCoverMap(){
   logAction('Обложки перенесены в файлы',n+' шт.');
   showToast('✓ Заменено: '+n);closeModalForce();
 }
+
+// ── ВИТРИНА shop/: публичная копия игр только с безопасными полями (для сайта и G4G) ──
+var SHOP_FIELDS=['id','skuCode','title','platform','condition','status','itemType','price','oldPrice','cover','qty','addedAt','preorder','preorderNote','langs','genre','discCode','desc_ru','desc_ka','desc_en','isSteelbook','hasGame','onlineOnly','digitalCode','accCategory','consoleModel','consoleStorage','consoleColor','consoleIncludes','consoleGamepads','packages','bundledGames','bundledWithConsoleId','priceBeforeBundle'];
+var SHOP_STATUSES=['available','transit'];
+var _shopLast=null,_shopTimer=null,_shopBusy=false;
+function shopPub(g){
+  var o={};
+  SHOP_FIELDS.forEach(function(k){var v=g[k];if(v!==undefined&&v!==null&&v!=='')o[k]=v;});
+  if(o.packages){o.packages=(Array.isArray(o.packages)?o.packages:Object.values(o.packages)).map(function(p){
+    var r={};['id','name','price','gameIds','gameTitles','accIds','gamepads','description'].forEach(function(k){if(p&&p[k]!==undefined&&p[k]!==null)r[k]=p[k];});return r;});}
+  return o;
+}
+function shopWanted(){
+  var out={};
+  Object.values(S.games||{}).forEach(function(g){
+    if(!g||!g.id)return;
+    if(SHOP_STATUSES.indexOf(g.status)<0)return;
+    out[g.id]=shopPub(g);
+  });
+  return out;
+}
+function scheduleShopSync(){
+  clearTimeout(_shopTimer);
+  _shopTimer=setTimeout(function(){syncShop(false);},2500);
+}
+async function syncShop(manual){
+  if(_shopBusy)return;
+  if(!firebase.auth().currentUser)return;
+  _shopBusy=true;
+  try{
+    if(_shopLast===null){
+      var snap=await db.ref('shop').once('value');
+      _shopLast={};
+      snap.forEach(function(ch){var v=ch.val()||{};delete v.updatedAt;_shopLast[ch.key]=JSON.stringify(v);});
+    }
+    var want=shopWanted(),upd={},n=0,now=Date.now();
+    Object.keys(want).forEach(function(id){
+      var js=JSON.stringify(want[id]);
+      if(_shopLast[id]!==js){var o=Object.assign({},want[id],{updatedAt:now});upd['shop/'+id]=o;_shopLast[id]=js;n++;}
+    });
+    Object.keys(_shopLast).forEach(function(id){
+      if(!want[id]){upd['shop/'+id]=null;delete _shopLast[id];n++;}
+    });
+    var keys=Object.keys(upd);
+    for(var i=0;i<keys.length;i+=100){
+      var part={};keys.slice(i,i+100).forEach(function(k){part[k]=upd[k];});
+      await db.ref().update(part);
+    }
+    if(manual)showToast('Витрина обновлена: изменено '+n+', всего '+Object.keys(want).length);
+  }catch(e){console.error('shop sync',e);_shopLast=null;if(manual)alert('Ошибка синхронизации витрины: '+(e&&e.message||e));}
+  _shopBusy=false;
+}
 async function repairDeadCovers(){
   var fb=Object.values(S.games||{}).filter(function(g){return g&&g.cover&&isFbCover(g.cover);});
   if(!fb.length){showToast('Обложек в Firebase Storage нет — чинить нечего');return;}
@@ -10716,7 +10768,7 @@ function renderSettings(){
     +'<button class="btn-secondary" onclick="recalcExchangeCosts()" style="width:100%;font-size:12px;padding:9px;color:var(--red)">🔧 Пересчитать себестоимость по всем обменам</button></div>'
     +'<div class="expenses-section" style="border:1px solid rgba(0,212,255,0.35)"><div class="exp-title">🖼 Восстановить пропавшие обложки</div>'
     +'<div style="font-size:11px;color:var(--text2);margin:-4px 0 10px">Если хранилище Firebase Storage закрыто тарифом и обложки у игр не показываются: находит игры с такими обложками и подбирает их заново поиском по названию (как при добавлении игры). Старая ссылка сохраняется в поле coverOld. Работает и для сайта: он берёт обложки из той же базы.</div>'
-    +'<button class="btn-secondary" onclick="repairDeadCovers()" style="width:100%;font-size:12px;padding:9px;color:var(--accent)">🖼 Подобрать обложки заново</button><button class="btn-secondary" onclick="openCoverAudit()" style="width:100%;font-size:12px;padding:9px;margin-top:8px;color:var(--green)">📊 Обложки: где лежат / перенос в файлы</button></div>'
+    +'<button class="btn-secondary" onclick="repairDeadCovers()" style="width:100%;font-size:12px;padding:9px;color:var(--accent)">🖼 Подобрать обложки заново</button><button class="btn-secondary" onclick="syncShop(true)" style="width:100%;font-size:12px;padding:9px;margin-top:8px;color:var(--cyan,#00d4ff)">🛒 Обновить публичную витрину (shop)</button><button class="btn-secondary" onclick="openCoverAudit()" style="width:100%;font-size:12px;padding:9px;margin-top:8px;color:var(--green)">📊 Обложки: где лежат / перенос в файлы</button></div>'
     +'</div></details>'
 
     // ── МАГАЗИН ──
