@@ -1562,7 +1562,8 @@ function renderBundlesPage(){
    +'<div class="bd-num"><b>'+sold.length+'</b><span>'+bdT('Продано','გაყიდული')+'</span></div></div>';
   if(!active.length)h+='<div style="text-align:center;padding:40px 10px;color:var(--text3);font-size:13px">'+bdT('Бандлов пока нет. Нажми «Создать бандл» и выбери игры из наличия.','ბანდლები ჯერ არ არის. დააჭირეთ «ბანდლის შექმნა» და აირჩიეთ თამაშები მარაგიდან.')+'</div>';
   else h+='<div class="bd-grid">'+active.map(bdCardHtml).join('')+'</div>';
-  if(active.length)h+='<button class="btn-secondary" style="width:100%;margin-top:14px;color:var(--red)" onclick="deleteAllBundles()">🗑 '+bdT('Стереть все непроданные бандлы ('+active.length+') — игры останутся','წაშალე ყველა გაუყიდავი ბანდლი ('+active.length+') — თამაშები დარჩება')+'</button>';
+  h+='<button class="btn-secondary" style="width:100%;margin-top:14px" onclick="bdPrune(true)">🧹 '+bdT('Убрать из бандлов проданные/удалённые игры','ამოიღე ბანდლებიდან გაყიდული/წაშლილი თამაშები')+'</button>';
+  if(active.length)h+='<button class="btn-secondary" style="width:100%;margin-top:8px;color:var(--red)" onclick="deleteAllBundles()">🗑 '+bdT('Стереть все непроданные бандлы ('+active.length+') — игры останутся','წაშალე ყველა გაუყიდავი ბანდლი ('+active.length+') — თამაშები დარჩება')+'</button>';
   if(sold.length){
     h+='<details style="margin-top:18px"><summary style="cursor:pointer;font-size:13px;color:var(--text2)">'+bdT('Проданные бандлы','გაყიდული ბანდლები')+' ('+sold.length+')</summary><div class="bd-grid" style="margin-top:10px">'+sold.slice(0,30).map(bdCardHtml).join('')+'</div></details>';
   }
@@ -1751,6 +1752,37 @@ function saveBundle(){
   closeModalForce();
   showToast(bdT('Бандл сохранён','ბანდლი შენახულია'));
 }
+// Убрать из непроданных бандлов игры, которых уже нет в наличии (проданы отдельно / удалены)
+var _bdPruneT=null,_bdPruning=false;
+function bdPrune(manual){
+  if(_bdPruning)return;
+  var act=bundleList().filter(function(b){return b.status!=='sold';});
+  var upd={},rep=[];
+  act.forEach(function(b){
+    var ids=b.bundledGames||[];
+    var keep=ids.filter(function(id){var g=S.games[id];return g&&g.status!=='sold'&&g.status!=='lost'&&g.status!=='returned';});
+    if(keep.length===ids.length)return;
+    var gone=ids.filter(function(id){return keep.indexOf(id)===-1;}).map(function(id){return (S.games[id]||{}).title||'удалённая игра';});
+    if(!keep.length){upd['games/'+b.id]=null;rep.push('«'+(b.title||'')+'»: игр не осталось — бандл удалён');return;}
+    var tot=bundleTotals(keep),plats=bdPlatforms(keep);
+    var first=S.games[keep[0]]||{};
+    upd['games/'+b.id+'/bundledGames']=keep;
+    upd['games/'+b.id+'/bundleCount']=keep.length;
+    upd['games/'+b.id+'/bundleCostFull']=Math.round(tot.full*100)/100;
+    upd['games/'+b.id+'/cost']=tot.acc>0?Math.round(tot.acc*100)/100:null;
+    upd['games/'+b.id+'/bundlePlatforms']=plats;
+    upd['games/'+b.id+'/platform']=plats.join(' + ')||'PS5';
+    upd['games/'+b.id+'/cover']=first.cover||'';
+    rep.push('«'+(b.title||'')+'»: убрано '+gone.join(', ')+' (осталось '+keep.length+')');
+  });
+  if(!rep.length){if(manual)showToast('Бандлы чистые, лишних игр нет');return;}
+  _bdPruning=true;
+  db.ref().update(upd).then(function(){
+    logAction('Чистка бандлов',rep.join(' | ').slice(0,400));
+    showToast('Бандлы обновлены: '+rep.length+'. Проверь цену бандла.');
+  }).catch(function(e){console.error(e);}).then(function(){_bdPruning=false;});
+}
+function scheduleBdPrune(){clearTimeout(_bdPruneT);_bdPruneT=setTimeout(function(){if(firebase.auth().currentUser)bdPrune(false);},4000);}
 function bdToggleSite(id){
   var b=S.games[id];if(!b)return;
   var hide=!b.hideSite;
@@ -2963,7 +2995,7 @@ function startApp(){
 
   // FIREBASE LISTENERS
   var _skuMigrationDone=false;
-  db.ref('games').on('value',function(s){S.games=s.val()||{};scheduleShopSync();
+  db.ref('games').on('value',function(s){S.games=s.val()||{};scheduleShopSync();scheduleBdPrune();
     var oldSteelbooks=Object.values(S.games).filter(function(g){return g.itemType==='steelbook';});
     if(oldSteelbooks.length){
       oldSteelbooks.forEach(function(g){db.ref('games/'+g.id).update({itemType:'disc',isSteelbook:true});});
