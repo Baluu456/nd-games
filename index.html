@@ -1575,14 +1575,14 @@ function bdCardHtml(b){
   var shown=titles.slice(0,4).map(bdE).join(' · ')+(titles.length>4?' · +'+(titles.length-4):'');
   return '<div class="bd-card'+(isSold?' sold':'')+'" onclick="openBundleDetail(\''+b.id+'\')">'
    +bdMosaicHtml(bdCovers(b),6)
-   +'<div class="bd-body"><div class="bd-name">'+bdE(b.title||'Бандл')+'</div>'
+   +'<div class="bd-body"><div class="bd-name">'+bdE(b.title||'Бандл')+(b.hideSite&&!isSold?' <span style="font-size:10px;color:var(--amber);font-weight:600">🚫 '+bdT('скрыт с сайта','დამალულია საიტზე')+'</span>':'')+'</div>'
    +'<div class="bd-chips"><span class="bd-chip pink">🎁 '+ids.length+' '+bdT('игр','თამაში')+'</span>'+plats.map(function(p){return '<span class="bd-chip">'+bdE(p)+'</span>';}).join('')+(isSold?'<span class="bd-chip" style="color:var(--green)">'+bdT('продан','გაყიდულია')+'</span>':'')+'</div>'
    +'<div class="bd-titles">'+shown+'</div>'
    +'<div class="bd-nums"><div class="bd-num"><b>'+(old>price?'<span class="bd-old">'+bdFmt(old)+'</span>':'')+bdFmt(price)+' ₾</b><span>'+bdT('Цена','ფასი')+'</span></div>'
    +'<div class="bd-num"><b>'+bdFmt(cost)+' ₾</b><span>'+bdT('Себест.','თვითღ.')+'</span></div>'
    +'<div class="bd-num"><b style="color:'+(profit>=0?'var(--green)':'var(--red)')+'">'+(profit>=0?'+':'')+bdFmt(profit)+' ₾</b><span>'+bdT('Прибыль','მოგება')+'</span></div></div>'
    +(!isSold&&tot.notAvail?'<div style="font-size:11px;color:var(--red)">⚠ '+bdT('Часть игр уже не в наличии — проверь состав','ზოგი თამაში აღარ არის მარაგში — შეამოწმეთ შემადგენლობა')+'</div>':'')
-   +(!isSold?'<div class="bd-actions" onclick="event.stopPropagation()"><button class="btn-secondary" onclick="openBundleEditor(\''+b.id+'\')">✏️ '+bdT('Изменить','რედაქტირება')+'</button><button class="btn-primary" onclick="openBundleSell(\''+b.id+'\')">💰 '+bdT('Продать','გაყიდვა')+'</button></div>':'')
+   +(!isSold?'<div class="bd-actions" onclick="event.stopPropagation()"><button class="btn-secondary" onclick="openBundleEditor(\''+b.id+'\')">✏️ '+bdT('Изменить','რედაქტირება')+'</button><button class="btn-primary" onclick="openBundleSell(\''+b.id+'\')">💰 '+bdT('Продать','გაყიდვა')+'</button><button class="btn-secondary" onclick="bdToggleSite(\''+b.id+'\')">'+(b.hideSite?'👁 '+bdT('Вернуть на сайт','საიტზე დაბრუნება'):'🚫 '+bdT('Снять с сайта','საიტიდან მოხსნა'))+'</button></div>':'')
    +'</div></div>';
 }
 
@@ -1610,6 +1610,7 @@ function openBundleDetail(id){
    +(tot.missing&&!isSold?'<div style="font-size:11px;color:var(--amber)">⚠ '+bdT('У '+tot.missing+' игр нет данных о себестоимости — в итог идут как 0','თვითღირებულება უცნობია '+tot.missing+' თამაშისთვის — ჯამში 0-ად ითვლება')+'</div>':'')
    +'</div>'
    +(!isSold?'<div style="display:flex;gap:8px;margin-top:12px"><button class="btn-secondary" style="flex:1" onclick="openBundleEditor(\''+id+'\')">✏️ '+bdT('Изменить','რედაქტირება')+'</button><button class="btn-primary" style="flex:1" onclick="openBundleSell(\''+id+'\')">💰 '+bdT('Продать','გაყიდვა')+'</button></div>'
+     +'<button class="btn-secondary" style="width:100%;margin-top:8px" onclick="bdToggleSite(\''+id+'\')">'+(b.hideSite?'👁 '+bdT('Вернуть бандл на сайт','ბანდლის საიტზე დაბრუნება'):'🚫 '+bdT('Снять бандл с сайта (в портале останется)','ბანდლის საიტიდან მოხსნა (პორტალში დარჩება)'))+'</button>'
      +'<button class="btn-secondary" style="width:100%;margin-top:8px;color:var(--red)" onclick="deleteBundle(\''+id+'\')">🗑 '+bdT('Расформировать бандл (игры вернутся в наличие)','ბანდლის დაშლა (თამაშები დაბრუნდება მარაგში)')+'</button>':'')
    +'<button class="btn-secondary" style="width:100%;margin-top:8px" onclick="closeModalForce()">'+bdT('Закрыть','დახურვა')+'</button>'
    +'</div></div>';
@@ -1748,6 +1749,15 @@ function saveBundle(){
   logAction(editId?'Изменён бандл':'Создан бандл',name+' ('+ids.length+' игр, себест. '+tot.full.toFixed(2)+' ₾, цена '+price+' ₾)');
   closeModalForce();
   showToast(bdT('Бандл сохранён','ბანდლი შენახულია'));
+}
+function bdToggleSite(id){
+  var b=S.games[id];if(!b)return;
+  var hide=!b.hideSite;
+  db.ref('games/'+id+'/hideSite').set(hide?true:null).then(function(){
+    logAction(hide?'Бандл снят с сайта':'Бандл возвращён на сайт',b.title||id);
+    showToast(hide?bdT('Бандл снят с сайта','ბანდლი მოიხსნა საიტიდან'):bdT('Бандл снова на сайте','ბანდლი საიტზეა'));
+    closeModalForce();
+  });
 }
 function deleteBundle(id){
   var b=S.games[id];if(!b)return;
@@ -10401,6 +10411,7 @@ function shopWanted(){
   Object.values(S.games||{}).forEach(function(g){
     if(!g||!g.id)return;
     if(SHOP_STATUSES.indexOf(g.status)<0)return;
+    if(g.itemType==='bundle'&&g.hideSite)return;
     out[g.id]=shopPub(g);
   });
   return out;
