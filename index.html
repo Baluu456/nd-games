@@ -10436,14 +10436,15 @@ async function applyCoverMap(){
 }
 
 // ── ВИТРИНА shop/: публичная копия игр только с безопасными полями (для сайта и G4G) ──
-var SHOP_FIELDS=['id','skuCode','title','platform','condition','status','itemType','price','oldPrice','cover','qty','addedAt','preorder','preorderNote','langs','genre','discCode','desc_ru','desc_ka','desc_en','isSteelbook','hasGame','onlineOnly','digitalCode','accCategory','consoleModel','consoleStorage','consoleColor','consoleIncludes','consoleGamepads','packages','bundledGames','bundledWithConsoleId','priceBeforeBundle'];
+var SHOP_FIELDS=['id','skuCode','title','platform','condition','status','itemType','price','oldPrice','cover','qty','addedAt','preorder','preorderNote','langs','genre','discCode','desc_ru','desc_ka','desc_en','isSteelbook','hasGame','onlineOnly','digitalCode','accCategory','consoleModel','consoleStorage','consoleColor','consoleIncludes','consoleGamepads','packages','bundledGames','bundledWithConsoleId','priceBeforeBundle','igdbId','listPrice'];
 var SHOP_STATUSES=['available','transit'];
-var _shopLast=null,_shopTimer=null,_shopBusy=false;
+var _tombClean=0,_shopLast=null,_shopTimer=null,_shopBusy=false;
 function shopPub(g){
   var o={};
   SHOP_FIELDS.forEach(function(k){var v=g[k];if(v!==undefined&&v!==null&&v!=='')o[k]=v;});
   if(o.packages){o.packages=(Array.isArray(o.packages)?o.packages:Object.values(o.packages)).map(function(p){
     var r={};['id','name','price','gameIds','gameTitles','accIds','gamepads','description'].forEach(function(k){if(p&&p[k]!==undefined&&p[k]!==null)r[k]=p[k];});return r;});}
+  try{if(g.itemType!=='console'&&findPackageRefsForGame(g.id).some(function(r){return !r.bundleId;}))o.inPkg=true;}catch(e){}
   return o;
 }
 function shopWanted(){
@@ -10476,8 +10477,10 @@ async function syncShop(manual){
       if(_shopLast[id]!==js){var o=Object.assign({},want[id],{updatedAt:now});upd['shop/'+id]=o;_shopLast[id]=js;n++;}
     });
     Object.keys(_shopLast).forEach(function(id){
-      if(!want[id]){upd['shop/'+id]=null;delete _shopLast[id];n++;}
+      if(!want[id]){upd['shop/'+id]=null;upd['feedTomb/'+id]={at:now,status:((S.games||{})[id]||{}).status||'gone'};delete _shopLast[id];n++;}
     });
+    Object.keys(want).forEach(function(id){if(upd['shop/'+id])upd['feedTomb/'+id]=null;});
+    if(_tombClean<now-6*3600*1000){_tombClean=now;try{var ts=await db.ref('feedTomb').once('value');ts.forEach(function(c){var v=c.val()||{};if(want[c.key]||(v.at&&v.at<now-30*864e5))upd['feedTomb/'+c.key]=null;});}catch(e){}}
     var keys=Object.keys(upd);
     for(var i=0;i<keys.length;i+=100){
       var part={};keys.slice(i,i+100).forEach(function(k){part[k]=upd[k];});
