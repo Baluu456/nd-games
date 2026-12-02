@@ -10278,6 +10278,112 @@ function probeImg(u,ms){
     im.src=u;
   });
 }
+
+// ── ОБЛОЖКИ: аудит (где лежат) и перенос фото-обложек из базы в файлы на ndgames.ge/covers ──
+var COVER_BASE='https://ndgames.ge/covers/';
+function zipStore(files){
+  function u16(n){return [n&255,(n>>>8)&255];}
+  function u32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];}
+  var table=[];for(var i=0;i<256;i++){var c=i;for(var j=0;j<8;j++)c=c&1?(0xEDB88320^(c>>>1)):c>>>1;table[i]=c;}
+  function crc(b){var x=0xFFFFFFFF;for(var k=0;k<b.length;k++)x=table[(x^b[k])&255]^(x>>>8);return (x^0xFFFFFFFF)>>>0;}
+  var parts=[],cd=[],off=0;
+  files.forEach(function(f){
+    var nm=new TextEncoder().encode(f.name),d=f.data,cr=crc(d);
+    var h=new Uint8Array([0x50,0x4B,0x03,0x04,20,0,0,8,0,0,0,0,0,0].concat(u32(cr),u32(d.length),u32(d.length),u16(nm.length),[0,0]));
+    var a=new Uint8Array(h.length+nm.length+d.length);a.set(h);a.set(nm,h.length);a.set(d,h.length+nm.length);
+    cd.push({nm:nm,cr:cr,sz:d.length,off:off});parts.push(a);off+=a.length;
+  });
+  var cdp=cd.map(function(e){
+    var h=new Uint8Array([0x50,0x4B,0x01,0x02,20,0,20,0,0,8,0,0,0,0,0,0].concat(u32(e.cr),u32(e.sz),u32(e.sz),u16(e.nm.length),[0,0,0,0,0,0,0,0,0,0,0,0],u32(e.off)));
+    var a=new Uint8Array(h.length+e.nm.length);a.set(h);a.set(e.nm,h.length);return a;});
+  var cds=cdp.reduce(function(s,a){return s+a.length;},0);
+  var eo=new Uint8Array([0x50,0x4B,0x05,0x06,0,0,0,0].concat(u16(files.length),u16(files.length),u32(cds),u32(off),[0,0]));
+  var tot=parts.reduce(function(s,a){return s+a.length;},0)+cds+eo.length,r=new Uint8Array(tot),p=0;
+  parts.concat(cdp,[eo]).forEach(function(a){r.set(a,p);p+=a.length;});return r;
+}
+function coverKind(u){
+  u=String(u||'');
+  if(!u)return 'empty';
+  if(u.indexOf('data:')===0)return 'data';
+  if(isFbCover(u))return 'fbstorage';
+  if(u.indexOf(COVER_BASE)===0)return 'own';
+  return 'ext';
+}
+function coverHost(u){try{return new URL(u).host;}catch(e){return '?';}}
+function coverAuditStats(){
+  var st={total:0,empty:0,data:0,dataBytes:0,fbstorage:0,own:0,ext:0,hosts:{},dataUniq:0};
+  var uniq={};
+  Object.values(S.games||{}).forEach(function(g){
+    if(!g||(g.itemType||'disc')==='bundle')return;
+    st.total++;
+    var k=coverKind(g.cover);st[k]++;
+    if(k==='data'){st.dataBytes+=g.cover.length;uniq[g.cover.length+'|'+g.cover.slice(-40)]=1;}
+    if(k==='ext'){var h=coverHost(g.cover);st.hosts[h]=(st.hosts[h]||0)+1;}
+  });
+  st.dataUniq=Object.keys(uniq).length;
+  return st;
+}
+function openCoverAudit(){
+  var st=coverAuditStats();
+  var hosts=Object.keys(st.hosts).sort(function(a,b){return st.hosts[b]-st.hosts[a];}).map(function(h){return '<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0"><span>'+h+'</span><b>'+st.hosts[h]+'</b></div>';}).join('');
+  var mb=(st.dataBytes/1048576).toFixed(1);
+  document.getElementById('modal-root').innerHTML='<div class="modal-overlay" onclick="closeModal(event)"><div class="modal" onclick="event.stopPropagation()" style="max-height:90vh;overflow:auto">'
+    +'<div class="modal-handle"></div><h3>🖼 Обложки: где они лежат</h3>'
+    +'<div style="font-size:13px;line-height:1.9;margin:8px 0">Всего позиций: <b>'+st.total+'</b><br>'
+    +'🔗 Ссылки на чужие сайты: <b>'+st.ext+'</b><br>'
+    +'📦 Фото внутри базы (загружено вручную): <b>'+st.data+'</b> (≈ '+mb+' МБ, уникальных картинок: '+st.dataUniq+')<br>'
+    +'☁️ Firebase Storage (мёртвое): <b>'+st.fbstorage+'</b><br>'
+    +'✅ Уже на ndgames.ge/covers: <b>'+st.own+'</b><br>'
+    +'⬜ Без обложки: <b>'+st.empty+'</b></div>'
+    +(hosts?'<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:6px"><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Чужие сайты по обложкам:</div>'+hosts+'</div>':'')
+    +'<div style="font-size:12px;color:var(--text2);line-height:1.5;margin:12px 0">Фото внутри базы скачивает каждый посетитель сайта вместе со всем каталогом, и такие обложки нельзя отдать на G4G. Их нужно вынести в файлы.</div>'
+    +(st.data?'<button class="btn-primary" style="width:100%" onclick="exportDataCovers()">⬇ 1. Скачать фото-обложки (ZIP)</button>':'')
+    +'<button class="btn-secondary" style="width:100%;margin-top:8px" onclick="applyCoverMap()">🔗 2. Применить перенос (после загрузки на сайт)</button>'
+    +'<button class="btn-secondary" style="width:100%;margin-top:8px" onclick="closeModalForce()">Закрыть</button></div></div>';
+}
+function coverSlug(title,plat,used){
+  var b=String(title||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+  if(!b){var h=0,str=String(title||'x');for(var i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))>>>0;b='g'+h.toString(36);}
+  var base=(b+'-'+String(plat||'').toLowerCase().replace(/[^a-z0-9]+/g,'')).replace(/-$/,'').slice(0,80),n=base,k=2;
+  while(used[n])n=base+'-'+(k++);used[n]=1;return n;
+}
+async function exportDataCovers(){
+  var games=Object.values(S.games||{}).filter(function(g){return g&&coverKind(g.cover)==='data';});
+  if(!games.length){showToast('Нет фото-обложек в базе');return;}
+  showToast('Готовлю файлы… ('+games.length+')');
+  var used={},byData={},files=[],map={};
+  for(var i=0;i<games.length;i++){
+    var g=games[i],key=g.cover.length+'|'+g.cover.slice(-60)+'|'+g.cover.slice(30,90);
+    if(!byData[key]){
+      var mime=(g.cover.match(/^data:([^;,]+)/)||[])[1]||'image/jpeg';
+      var ext=mime.indexOf('png')>=0?'png':mime.indexOf('webp')>=0?'webp':'jpg';
+      var buf;try{buf=new Uint8Array(await (await fetch(g.cover)).arrayBuffer());}catch(e){continue;}
+      var name=coverSlug(g.title,g.platform,used)+'.'+ext;
+      byData[key]=name;files.push({name:'covers/'+name,data:buf});
+    }
+    map[g.id]=byData[key];
+  }
+  files.push({name:'covers/map.json',data:new TextEncoder().encode(JSON.stringify(map))});
+  var blob=new Blob([zipStore(files)],{type:'application/zip'});
+  var d=new Date(),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='ND-Games-covers-'+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()+'.zip';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  showToast('Скачано: '+(files.length-1)+' картинок для '+Object.keys(map).length+' игр');
+}
+async function applyCoverMap(){
+  var map;
+  try{var r=await fetch(COVER_BASE+'map.json?'+Date.now());if(!r.ok)throw 0;map=await r.json();}
+  catch(e){alert('Файл '+COVER_BASE+'map.json ещё не опубликован. Сначала загрузи ZIP на сайт (пришли его Claude в чат).');return;}
+  var ids=Object.keys(map).filter(function(id){return S.games[id]&&coverKind(S.games[id].cover)==='data';});
+  if(!ids.length){showToast('Нечего переносить');return;}
+  var ok=await probeImg(COVER_BASE+map[ids[0]],10000);
+  if(!ok){alert('Картинка '+COVER_BASE+map[ids[0]]+' не открывается. Подожди пару минут после загрузки и попробуй снова.');return;}
+  if(!confirm('Заменить фото внутри базы на ссылки ndgames.ge/covers для '+ids.length+' игр?'))return;
+  var n=0;
+  ids.forEach(function(id){db.ref('games/'+id).update({cover:COVER_BASE+map[id]});n++;});
+  logAction('Обложки перенесены в файлы',n+' шт.');
+  showToast('✓ Заменено: '+n);closeModalForce();
+}
 async function repairDeadCovers(){
   var fb=Object.values(S.games||{}).filter(function(g){return g&&g.cover&&isFbCover(g.cover);});
   if(!fb.length){showToast('Обложек в Firebase Storage нет — чинить нечего');return;}
@@ -10610,7 +10716,7 @@ function renderSettings(){
     +'<button class="btn-secondary" onclick="recalcExchangeCosts()" style="width:100%;font-size:12px;padding:9px;color:var(--red)">🔧 Пересчитать себестоимость по всем обменам</button></div>'
     +'<div class="expenses-section" style="border:1px solid rgba(0,212,255,0.35)"><div class="exp-title">🖼 Восстановить пропавшие обложки</div>'
     +'<div style="font-size:11px;color:var(--text2);margin:-4px 0 10px">Если хранилище Firebase Storage закрыто тарифом и обложки у игр не показываются: находит игры с такими обложками и подбирает их заново поиском по названию (как при добавлении игры). Старая ссылка сохраняется в поле coverOld. Работает и для сайта: он берёт обложки из той же базы.</div>'
-    +'<button class="btn-secondary" onclick="repairDeadCovers()" style="width:100%;font-size:12px;padding:9px;color:var(--accent)">🖼 Подобрать обложки заново</button></div>'
+    +'<button class="btn-secondary" onclick="repairDeadCovers()" style="width:100%;font-size:12px;padding:9px;color:var(--accent)">🖼 Подобрать обложки заново</button><button class="btn-secondary" onclick="openCoverAudit()" style="width:100%;font-size:12px;padding:9px;margin-top:8px;color:var(--green)">📊 Обложки: где лежат / перенос в файлы</button></div>'
     +'</div></details>'
 
     // ── МАГАЗИН ──
