@@ -1760,7 +1760,7 @@ function bdPrune(manual){
   var upd={},rep=[];
   act.forEach(function(b){
     var ids=b.bundledGames||[];
-    var keep=ids.filter(function(id){var g=S.games[id];return g&&g.status!=='sold'&&g.status!=='lost'&&g.status!=='returned';});
+    var keep=ids.filter(function(id){var g=S.games[id];return g&&['available','transit','reserved','reserved_exchange','ordered'].indexOf(g.status)!==-1;});
     if(keep.length===ids.length)return;
     var gone=ids.filter(function(id){return keep.indexOf(id)===-1;}).map(function(id){return (S.games[id]||{}).title||'удалённая игра';});
     if(!keep.length){upd['games/'+b.id]=null;rep.push('«'+(b.title||'')+'»: игр не осталось — бандл удалён');return;}
