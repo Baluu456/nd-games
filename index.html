@@ -1562,6 +1562,7 @@ function renderBundlesPage(){
    +'<div class="bd-num"><b>'+sold.length+'</b><span>'+bdT('Продано','გაყიდული')+'</span></div></div>';
   if(!active.length)h+='<div style="text-align:center;padding:40px 10px;color:var(--text3);font-size:13px">'+bdT('Бандлов пока нет. Нажми «Создать бандл» и выбери игры из наличия.','ბანდლები ჯერ არ არის. დააჭირეთ «ბანდლის შექმნა» და აირჩიეთ თამაშები მარაგიდან.')+'</div>';
   else h+='<div class="bd-grid">'+active.map(bdCardHtml).join('')+'</div>';
+  if(active.length)h+='<button class="btn-secondary" style="width:100%;margin-top:14px;color:var(--red)" onclick="deleteAllBundles()">🗑 '+bdT('Стереть все непроданные бандлы ('+active.length+') — игры останутся','წაშალე ყველა გაუყიდავი ბანდლი ('+active.length+') — თამაშები დარჩება')+'</button>';
   if(sold.length){
     h+='<details style="margin-top:18px"><summary style="cursor:pointer;font-size:13px;color:var(--text2)">'+bdT('Проданные бандлы','გაყიდული ბანდლები')+' ('+sold.length+')</summary><div class="bd-grid" style="margin-top:10px">'+sold.slice(0,30).map(bdCardHtml).join('')+'</div></details>';
   }
@@ -1758,6 +1759,13 @@ function bdToggleSite(id){
     showToast(hide?bdT('Бандл снят с сайта','ბანდლი მოიხსნა საიტიდან'):bdT('Бандл снова на сайте','ბანდლი საიტზეა'));
     closeModalForce();
   });
+}
+function deleteAllBundles(){
+  var act=bundleList().filter(function(b){return b.status!=='sold';});
+  if(!act.length)return;
+  if(!confirm(bdT('Стереть '+act.length+' бандл(ов) полностью? Игры в наличии не затрагиваются, проданные бандлы остаются в истории.','წაიშალოს '+act.length+' ბანდლი სრულად? მარაგის თამაშები არ შეიცვლება.')))return;
+  var u={};act.forEach(function(b){u['games/'+b.id]=null;});
+  db.ref().update(u).then(function(){logAction('Стёрты бандлы',act.length+' шт.: '+act.map(function(b){return b.title||b.id;}).join(', ').slice(0,300));showToast(bdT('Бандлы стёрты: ','ბანდლები წაიშალა: ')+act.length);});
 }
 function deleteBundle(id){
   var b=S.games[id];if(!b)return;
