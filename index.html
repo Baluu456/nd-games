@@ -1419,7 +1419,7 @@ function applyPortalNY(){
   var root=document.createElement('div');root.id='ny-fx-root';
   var cols=['#ff3b3b','#ffd23b','#3bd16f','#3bb0ff','#ff7bd5'],g='';
   for(var i=0;i<Math.max(12,Math.round(window.innerWidth/38));i++)g+='<i style="background:'+cols[i%cols.length]+';animation-delay:'+((i%5)*0.3)+'s;box-shadow:0 0 8px '+cols[i%cols.length]+'"></i>';
-  root.innerHTML='<canvas id="ny-snow"></canvas><div id="ny-garland">'+g+'</div><div id="ny-tag">🎄 '+(lang==='ka'?'ახალი წელი':'С Новым годом!')+'</div>';
+  root.innerHTML='<canvas id="ny-snow"></canvas><div id="ny-garland">'+g+'</div><div id="ny-tag">🎄 '+(lang==='ka'?'ახალი წელი':(new Date().getMonth()>=10?'С наступающим Новым годом!':'С Новым годом!'))+'</div>';
   document.body.appendChild(root);
   if(document.title.indexOf('🎄')!==0)document.title='🎄 '+document.title;
   _nyFx.cv=document.getElementById('ny-snow');_nyFx.ctx=_nyFx.cv.getContext('2d');
