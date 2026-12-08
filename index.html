@@ -79,6 +79,37 @@ html,body{height:100%;background:var(--bg);background-image:radial-gradient(elli
 .game-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;display:flex;cursor:pointer;transition:border-color .15s,transform .1s,box-shadow .15s;min-height:126px;box-shadow:0 1px 4px rgba(0,0,0,0.12)}
 .game-card:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:0 0 0 1px rgba(62,166,255,0.2),0 14px 26px rgba(0,0,0,0.35),0 0 22px rgba(62,166,255,0.1)}
 .game-card:active{border-color:var(--accent);transform:scale(0.98)}
+.dbt-sum{margin-bottom:16px}
+.dbt-sum-main{background:linear-gradient(135deg,rgba(255,176,32,.10),rgba(62,166,255,.07));border:1px solid var(--border);border-radius:16px;padding:18px 20px}
+.dbt-sum-lbl{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.6px}
+.dbt-sum-val{font-size:34px;font-weight:800;margin:4px 0 10px;line-height:1.1}
+.dbt-sum-val.amber,.dbt-money b.amber{color:var(--amber,#ffb020)}
+.dbt-money b.green{color:var(--green,#3dff9a)}
+.dbt-sum-bar,.dbt-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.dbt-sum-bar i,.dbt-bar i{display:block;height:100%;background:linear-gradient(90deg,#3dff9a,#00d4ff);border-radius:3px}
+.dbt-sum-sub{font-size:12px;color:var(--text2);margin-top:8px}
+.dbt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.dbt-card{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.dbt-top{display:flex;gap:14px;align-items:flex-start}
+.dbt-cover{flex:0 0 76px;width:76px;height:104px;border-radius:10px;background:var(--bg3);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.dbt-cover img{width:100%;height:100%;object-fit:contain;display:block}
+.dbt-cover span{font-size:26px;opacity:.3}
+.dbt-info{flex:1;min-width:0}
+.dbt-title{font-size:15px;font-weight:700;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.dbt-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.dbt-chip{font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(62,166,255,.12);color:var(--text2)}
+.dbt-who{font-size:12px;color:var(--text2);margin-top:8px}
+.dbt-money{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--bg3);border-radius:12px;padding:10px 12px}
+.dbt-money small{display:block;font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px}
+.dbt-money b{font-size:15px}
+.dbt-pays{display:flex;flex-direction:column;gap:2px;max-height:110px;overflow:auto}
+.dbt-pay{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);padding:3px 0;border-bottom:1px dashed var(--border)}
+.dbt-pay b{color:var(--green,#3dff9a)}
+.dbt-actions{display:flex;gap:8px}
+.dbt-actions .btn-primary{flex:1;padding:10px;font-size:13px}
+.dbt-actions .btn-secondary{padding:10px 14px;font-size:13px;white-space:nowrap}
+.dbt-empty{text-align:center;color:var(--text3);font-size:14px;padding:50px 0}
+@media(max-width:600px){.dbt-grid{grid-template-columns:1fr}.dbt-sum-val{font-size:28px}}
 .game-cover{width:86px;min-width:86px;height:120px;background:var(--bg3);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;position:relative}
 .game-cover img{width:86px;height:120px;object-fit:contain;object-position:center center;display:block}
 .game-cover svg{opacity:0.18}
@@ -8945,46 +8976,54 @@ function renderProfitByDateHtml(){
 // ── DEBT ("В долг") ──────────────────────────────────────────
 function renderDebtPage(){
   var page=document.getElementById('page-debt');if(!page)return;
+  var ka=lang==='ka';
   var items=Object.entries(S.games).map(function(e){return Object.assign({},e[1],{id:e[0]});}).filter(function(g){return g.status==='debt';});
   items.sort(function(a,b){return (b.addedAt||0)-(a.addedAt||0);});
-  var totalOwed=0,totalPaid=0;
+  function fm(n){return (Math.round(n*100)/100).toFixed(2).replace(/\.00$/,'');}
+  var totalOwed=0,totalPaid=0,totalAll=0;
   items.forEach(function(g){
     var price=parseFloat(g.price||0);
     var paid=Object.values(g.payments||{}).reduce(function(s,p){return s+parseFloat(p.amount||0);},0);
-    totalOwed+=Math.max(price-paid,0);totalPaid+=paid;
+    totalOwed+=Math.max(price-paid,0);totalPaid+=paid;totalAll+=price;
   });
-  var L1=lang==='ka'?'გადახდილი':'Оплачено',L2=lang==='ka'?'დარჩენილი':'Осталось',L3=lang==='ka'?'პოზიცია':'позиций';
-  var summaryHtml='<div class="fin-cards" style="grid-template-columns:1fr 1fr;margin-bottom:14px">'
-    +'<div class="fin-card"><div class="fin-card-lbl">'+L1+'</div><div class="fin-card-val" style="color:var(--green)">'+totalPaid.toFixed(2).replace(/\.00$/,'')+' \u20be</div><div class="fin-card-sub">'+items.length+' '+L3+'</div></div>'
-    +'<div class="fin-card"><div class="fin-card-lbl">'+L2+'</div><div class="fin-card-val" style="color:var(--amber)">'+totalOwed.toFixed(2).replace(/\.00$/,'')+' \u20be</div></div>'
+  var pctAll=totalAll>0?Math.min(100,Math.round(totalPaid/totalAll*100)):0;
+  var summaryHtml='<div class="dbt-sum">'
+    +'<div class="dbt-sum-main"><div class="dbt-sum-lbl">'+(ka?'დარჩენილი ვალი':'Осталось получить')+'</div><div class="dbt-sum-val amber">'+fm(totalOwed)+' ₾</div>'
+    +'<div class="dbt-sum-bar"><i style="width:'+pctAll+'%"></i></div>'
+    +'<div class="dbt-sum-sub">'+(ka?'გადახდილია':'Оплачено')+' '+fm(totalPaid)+' ₾ '+(ka?'-დან':'из')+' '+fm(totalAll)+' ₾ · '+items.length+' '+(ka?'პოზიცია':'поз.')+'</div></div>'
     +'</div>';
-  var emptyMsg=lang==='ka'?'\u10d5\u10d0\u10da\u10d8 \u10d0\u10e0\u10d0 \u10d0\u10e0\u10d8\u10e1':'Пока нет должников';
-  var btnPay=lang==='ka'?'\u10d2\u10d0\u10d3\u10d0\u10ee\u10d3\u10d8\u10e1 \u10d3\u10d0\u10db\u10d0\u10e2\u10d4\u10d1\u10d0':'Добавить оплату';
-  var restLbl=lang==='ka'?'\u10d3\u10d0\u10e0\u10ed\u10d0':'ост.';
-  var itemsHtml=items.length?items.map(function(g){
+  var emptyMsg=ka?'ვალი არ არის':'Должников нет';
+  var btnPay=ka?'გადახდის დამატება':'Добавить оплату';
+  var btnBack=ka?'მარაგში':'В наличие';
+  var restLbl=ka?'დარჩა':'осталось';
+  var itemsHtml=items.length?'<div class="dbt-grid">'+items.map(function(g){
     var price=parseFloat(g.price||0);
     var payments=Object.entries(g.payments||{}).map(function(e){return Object.assign({},e[1],{pid:e[0]});}).sort(function(a,b){return (a.date||0)-(b.date||0);});
     var paid=payments.reduce(function(s,p){return s+parseFloat(p.amount||0);},0);
     var remaining=Math.max(price-paid,0);
     var pct=price>0?Math.min(100,Math.round(paid/price*100)):0;
+    var who=g.person||(payments.length?payments[payments.length-1].payer:'')||'';
     var paymentsHtml=payments.map(function(p){
-      return '<div class="info-row" style="padding:4px 0"><span class="info-key" style="font-size:12px">'+(p.payer||'—')+' \xb7 '+fmtDate(p.date)+'</span><span class="info-val" style="color:var(--green);font-size:12px">+'+parseFloat(p.amount||0).toFixed(2).replace(/\.00$/,'')+' \u20be</span></div>';
+      return '<div class="dbt-pay"><span>'+esc2(p.payer||'—')+' · '+fmtDate(p.date)+'</span><b>+'+fm(parseFloat(p.amount||0))+' ₾</b></div>';
     }).join('');
-    return '<div class="game-card" style="margin-bottom:10px;padding:12px">'
-      +'<div style="display:flex;gap:10px;align-items:center">'
-      +'<div class="game-cover" style="width:44px;height:44px;flex-shrink:0">'+makeCover(g.cover)+'</div>'
-      +'<div style="flex:1;min-width:0"><div class="game-title" style="font-size:14px">'+(g.title||'—')+'</div>'
-      +'<div style="font-size:11px;color:var(--text2)">'+(g.platform||'')+(g.condition?' \xb7 '+(g.condition==='new'?t('cond_new'):t('cond_used')):'')+'</div></div>'
-      +'<div style="text-align:right"><div style="font-size:13px;font-weight:700">'+price.toFixed(2).replace(/\.00$/,'')+' \u20be</div>'
-      +'<div style="font-size:11px;color:var(--amber)">'+restLbl+' '+remaining.toFixed(2).replace(/\.00$/,'')+' \u20be</div></div>'
-      +'</div>'
-      +'<div style="background:var(--bg3);height:6px;border-radius:3px;margin-top:10px;overflow:hidden"><div style="background:var(--green);height:100%;width:'+pct+'%"></div></div>'
-      +(paymentsHtml?'<div style="margin-top:8px">'+paymentsHtml+'</div>':'')
-      +'<div style="display:flex;gap:8px;margin-top:10px">'
-      +'<button class="btn-primary" style="flex:1;padding:8px;font-size:13px" onclick="openDebtPaymentPopup(\''+g.id+'\')">\ud83d\udcb0 '+btnPay+'</button>'
-      +'<button class="btn-secondary" style="padding:8px 12px" onclick="deleteDebtItem(\''+g.id+'\')" title="Вернуть в наличие">\u21a9\ufe0f</button>'
+    return '<div class="dbt-card">'
+      +'<div class="dbt-top">'
+      +'<div class="dbt-cover">'+(g.cover?'<img src="'+esc2(g.cover)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">':'<span>🎮</span>')+'</div>'
+      +'<div class="dbt-info">'
+      +'<div class="dbt-title">'+esc2(g.title||'—')+'</div>'
+      +'<div class="dbt-meta"><span class="dbt-chip">'+esc2(g.platform||'')+'</span>'+(g.condition?'<span class="dbt-chip">'+(g.condition==='new'?t('cond_new'):t('cond_used'))+'</span>':'')+'</div>'
+      +(who?'<div class="dbt-who">👤 '+esc2(who)+'</div>':'')
+      +'</div></div>'
+      +'<div class="dbt-money"><div><small>'+(ka?'ფასი':'Цена')+'</small><b>'+fm(price)+' ₾</b></div>'
+      +'<div><small>'+(ka?'გადახდილი':'Оплачено')+'</small><b class="green">'+fm(paid)+' ₾</b></div>'
+      +'<div><small>'+restLbl+'</small><b class="amber">'+fm(remaining)+' ₾</b></div></div>'
+      +'<div class="dbt-bar"><i style="width:'+pct+'%"></i></div>'
+      +(paymentsHtml?'<div class="dbt-pays">'+paymentsHtml+'</div>':'')
+      +'<div class="dbt-actions">'
+      +'<button class="btn-primary" onclick="openDebtPaymentPopup(\''+g.id+'\')">💰 '+btnPay+'</button>'
+      +'<button class="btn-secondary" onclick="deleteDebtItem(\''+g.id+'\')">↩ '+btnBack+'</button>'
       +'</div></div>';
-  }).join(''):'<div style="color:var(--text3);font-size:13px;text-align:center;padding:40px 0">'+emptyMsg+'</div>';
+  }).join('')+'</div>':'<div class="dbt-empty">'+emptyMsg+'</div>';
   page.innerHTML=debtSwitcher()+(_debtDir==='out'?pdSection('out'):summaryHtml+itemsHtml+pdSection('in'));
 }
 
